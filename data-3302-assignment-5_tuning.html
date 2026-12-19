@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What can the sound of an out of tune note tell you?</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #211c31;
+      --muted: #5e576d;
+      --paper: #f8f6f1;
+      --panel: #fffefa;
+      --line: #e5dfe9;
+      --purple: #6844a3;
+      --wash: #f0e9fa;
+      --blue: #315cb4;
+      --red: #bd4449;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+
+    .wrap { width: min(1160px, calc(100% - 80px)); margin-inline: auto; }
+    .hero {
+      color: #fcf8ff;
+      background: #211831;
+      padding: 78px 0 76px;
+      border-bottom: 4px solid #b49bd8;
+    }
+    .hero h1, h2 {
+      margin: 0;
+      font-family: Georgia, serif;
+      font-weight: 400;
+      letter-spacing: -.04em;
+    }
+    .hero h1 {
+      max-width: 690px;
+      font-size: clamp(2.65rem, 5.4vw, 4.75rem);
+      line-height: 1.04;
+      text-wrap: balance;
+    }
+    .hero p { max-width: 600px; margin: 24px 0 0; color: #e0d6ec; font-size: 1.07rem; }
+    main { padding-top: 18px; }
+    .step {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr);
+      gap: clamp(28px, 5vw, 76px);
+      align-items: start;
+      padding-block: 40px;
+    }
+    .step + .step { border-top: 1px solid #dfd9e2; }
+    .copy { padding-top: 7px; }
+    h2 { font-size: clamp(1.9rem, 3.15vw, 2.75rem); line-height: 1.08; text-wrap: balance; }
+    .copy p { margin: 14px 0 0; color: var(--muted); }
+    .explanation {
+      margin: 0;
+      align-self: center;
+      border-left: 3px solid #ad93d0;
+      padding: 5px 0 5px 22px;
+      max-width: 580px;
+    }
+    .panel {
+      min-width: 0;
+      padding: clamp(16px, 3vw, 28px);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 3px 12px #30214409;
+      background: var(--panel);
+    }
+    h3 { margin: 0; font-size: 1.17rem; line-height: 1.3; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: .91rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .subtitle + .controls { margin-top: 18px; }
+    button {
+      min-height: 43px;
+      padding: 8px 13px;
+      border: 1px solid #d9cfe3;
+      border-radius: 7px;
+      color: var(--ink);
+      background: var(--panel);
+      font: 600 .875rem/1.25 system-ui, sans-serif;
+      cursor: pointer;
+    }
+    button:hover { background: var(--wash); }
+    button[aria-pressed="true"] { background: var(--wash); border-color: #997abb; }
+    button.primary { color: white; background: #5e3b94; border-color: #5e3b94; }
+    button.primary:hover, button.primary[aria-pressed="true"] { background: #472875; }
+    button[data-audio] { display: inline-flex; align-items: center; gap: 8px; }
+    button[data-audio]::before {
+      content: "";
+      width: 0;
+      height: 0;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+      border-left: 8px solid currentColor;
+    }
+    button[data-audio][aria-pressed="true"]::before {
+      width: 8px;
+      height: 8px;
+      border: 0;
+      background: currentColor;
+    }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--purple); outline-offset: 3px; }
+    .reference-text { color: var(--blue); }
+    .note-text { color: var(--red); }
+
+    svg.chart { display: block; width: 100%; overflow: visible; }
+    .chart text { fill: var(--muted); font: 11px system-ui, sans-serif; }
+    .chart .tick text { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+    .chart .axis .domain, .chart .axis .tick line { stroke: #bfb5cd; }
+    .chart .grid-line { stroke: #e7e1ec; }
+    .chart .marker { stroke: #40354e; stroke-width: 1.5; stroke-dasharray: 2 4; }
+    .chart .annotation { fill: #523479; font-weight: 700; }
+    .chart .trace { fill: none; stroke-width: 1.6; }
+    .figure { margin: 0; }
+    .figure + .controls, .panel > .figure + .figure { margin-top: 10px; }
+    .figure-detail {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .figure-detail figcaption, .guided-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 5px 14px; color: var(--muted); font-size: .81rem; }
+    .legend span::before {
+      content: "";
+      display: inline-block;
+      width: 16px;
+      margin-right: 5px;
+      border-top: 2px solid var(--swatch);
+      vertical-align: middle;
+    }
+    .legend .reference { --swatch: var(--blue); }
+    .legend .note { --swatch: var(--red); }
+    .legend .note::before { border-top-style: dashed; }
+    .legend .sum { --swatch: var(--purple); }
+    .guided-heading { margin-bottom: 14px; }
+    .beat-rate {
+      flex: none;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--wash);
+      color: #523479;
+      font-size: .83rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+    .range { margin-top: 14px; }
+    .range input { display: block; width: 100%; height: 26px; margin: 3px 0; accent-color: var(--purple); cursor: pointer; }
+    .range-ends, .note-label { display: flex; justify-content: space-between; gap: 8px; }
+    .range-ends { color: var(--muted); font-size: .79rem; }
+    .range-ends span:last-child { text-align: right; }
+    .note-label { font-weight: 650; font-size: .89rem; }
+    .note-label output { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .range + .controls, .range + .figure { margin-top: 14px; }
+    .feedback { margin: 10px 0 0; color: #51367a; font-weight: 650; }
+    .feedback:empty { margin: 0; }
+    .source-credit {
+      margin-block: 0;
+      padding-block: 18px 36px;
+      border-top: 1px solid #dfd9e2;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    .source-credit a { color: var(--purple); }
+    #audio-error { color: var(--red); }
+    @media (max-width: 790px) {
+      .wrap { width: calc(100% - 40px); }
+      .hero { padding-block: 55px; }
+      .step { grid-template-columns: minmax(0, 1fr); gap: 17px; padding-block: 28px; }
+      .copy { padding-top: 0; }
+      h2, .hero h1 { text-wrap: wrap; }
+      .copy p { margin-top: 9px; }
+    }
+    @media (max-width: 420px) {
+      .wrap { width: calc(100% - 30px); }
+      .hero { padding-block: 45px; }
+      button { padding-inline: 9px; font-size: .82rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <h1>What can the sound of an out of tune note tell you?</h1>
+      <p>A piano key, guitar note, or digital instrument note can sound normal on its own while still being out of tune. This article will show you why that is, how you can tell the difference, and how you can tune the note back to perfection</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript>Enable JavaScript to play the tones and use the charts.</noscript>
+    <p id="d3-error" hidden>The charts need an internet connection to load D3. You can still use the audio and tuning controls.</p>
+    <p id="audio-error" role="status" hidden></p>
+
+    <section class="step" aria-labelledby="compare-title">
+      <div class="copy">
+        <h2 id="compare-title">What does 'out of tune' sound like?</h2>
+        <p>Imagine you are tuning a guitar for the E note with a perfect reference E on hand. Play them separately, then together. What do you hear playing both at the same time?</p>
+      </div>
+      <div class="panel">
+        <h3>Compare the two E's</h3>
+        <p class="subtitle">Press the button to stop and start playing</p>
+        <div class="controls">
+          <button type="button" class="reference-text" data-audio="reference" aria-pressed="false">Reference E</button>
+          <button type="button" class="note-text" data-audio="flat" aria-pressed="false">Out of tune E</button>
+          <button type="button" class="primary" data-audio="compare" aria-pressed="false">Play both</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="pulse-title">
+      <div class="copy">
+        <h2 id="pulse-title">What's that pulsing?</h2>
+      </div>
+      <p class="explanation">Each note is steady on its own, but together they sound like they're getting rapidly louder and quieter. Can you hear those pulses? Each pulse is called a <strong>beat</strong> and it's how you can tell a note is out of tune.</p>
+    </section>
+
+    <section class="step" aria-labelledby="waves-title">
+      <div class="copy">
+        <h2 id="waves-title">Why does the pulse happen?</h2>
+        <p>Both notes are waves of sound, each at their own specific frequency. One wave is oscillating faster than the other, which makes their overlap different at different points in time. When their peaks line up, the overall sound is louder, and when the peaks cancel out, the overall sound is quieter.</p>
+      </div>
+      <div class="panel">
+        <figure class="figure">
+          <figcaption><h3>The two E waves added together</h3></figcaption>
+          <svg id="beat-chart" class="chart" role="img" aria-label="Combined E notes with repeating swells. One beat is the time between two swells."></svg>
+        </figure>
+        <div class="controls" role="group" aria-label="Moment to inspect">
+          <button type="button" id="loudest" aria-pressed="true">Loudest point together</button>
+          <button type="button" id="quietest" aria-pressed="false">Quietest point together</button>
+          <button type="button" class="primary" data-audio="waves" aria-pressed="false">Play both</button>
+        </div>
+        <figure class="figure figure-detail">
+          <figcaption>
+            <h3>A closer look</h3>
+            <div class="legend">
+              <span class="reference">Reference E</span>
+              <span class="note">Out of tune E</span>
+              <span class="sum">Sum</span>
+            </div>
+          </figcaption>
+          <svg id="detail-chart" class="chart" role="img" aria-label="At a loud moment, the individual waves line up and their sum is large."></svg>
+        </figure>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="guide-title">
+      <div class="copy">
+        <h2 id="guide-title">So how do you tune?</h2>
+        <p>A note that is out of tune at a lower frequency can have beats just as fast as if it were too high. The absolute difference changes the pulse speed. Move the pitch in the tool to the right. If the pulses slow down, keep turning the tuning peg in that direction. If they speed up, reverse the direction you're sliding the head and listen again.</p>
+      </div>
+      <div class="panel">
+        <div class="guided-heading">
+          <h3>Tune the note to E</h3>
+          <output id="beat-rate" class="beat-rate" for="guide-pitch" aria-live="off">4.63 beats per second</output>
+        </div>
+        <div class="controls">
+          <button type="button" class="primary" data-audio="guide" aria-pressed="false">Play both</button>
+          <button type="button" id="start-below">Start below E</button>
+          <button type="button" id="start-above">Start above E</button>
+        </div>
+        <div class="range">
+          <input id="guide-pitch" type="range" min="310" max="350" step="0.01" value="325" aria-label="Adjust out of tune E pitch">
+          <div class="range-ends"><span>Loosen : lower pitch</span><span>Tighten : higher pitch</span></div>
+        </div>
+        <figure class="figure">
+          <figcaption><h3>Combined waveform</h3></figcaption>
+          <svg id="live-chart" class="chart" role="img" aria-label="Combined waveform of the reference E and the out of tune E pitch"></svg>
+        </figure>
+        <figure class="figure">
+          <svg id="pitch-chart" class="chart" role="img" aria-label="Pitch comparison"></svg>
+        </figure>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="practice-title">
+      <div class="copy">
+        <h2 id="practice-title">Tune by Ear</h2>
+        <p>Try a new note that is a little sharp (higher pitch than normal) or flat (lower pitch than normal). Make small adjustments and listen for the pulses to slow down and shift into a constant tone.</p>
+      </div>
+      <div class="panel">
+        <div class="controls">
+          <button type="button" class="primary" data-audio="practice" aria-pressed="false">Play both</button>
+        </div>
+        <div class="range">
+          <input id="practice-pitch" type="range" min="-15" max="15" step="0.01" value="0" aria-label="Adjust the practice note by ear" aria-valuetext="Starting position">
+          <div class="range-ends"><span>Loosen : lower pitch</span><span>Tighten : higher pitch</span></div>
+        </div>
+        <div class="controls">
+          <button type="button" id="check-tuning">Check my tuning</button>
+          <button type="button" id="another-note">Try another note</button>
+        </div>
+        <p class="feedback" id="practice-result" role="status"></p>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="experiment-title">
+      <div class="copy">
+        <h2 id="experiment-title">Congratulations, you now have practice with tuning notes!</h2>
+        <p>Now that you have practice tuning notes, try experimenting with frequencies to see what you can make by ear.</p>
+      </div>
+      <div class="panel">
+        <div class="controls">
+          <button type="button" class="reference-text" data-audio="tone-x" aria-pressed="false">Play tone X</button>
+          <button type="button" class="note-text" data-audio="tone-y" aria-pressed="false">Play tone Y</button>
+          <button type="button" class="primary" data-audio="experiment" aria-pressed="false">Play both</button>
+        </div>
+        <div class="range">
+          <label class="note-label reference-text" for="tone-x">Tone X <output id="tone-x-value" for="tone-x" aria-live="off">329.63 Hz</output></label>
+          <input id="tone-x" type="range" min="110" max="660" step="0.01" value="329.63">
+        </div>
+        <div class="range">
+          <label class="note-label note-text" for="tone-y">Tone Y <output id="tone-y-value" for="tone-y" aria-live="off">334.26 Hz</output></label>
+          <input id="tone-y" type="range" min="110" max="660" step="0.01" value="334.26">
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap source-credit">
+    Information on tuning sourced from
+    <a href="https://musictheoryde-mystified.com/tag/beating/">The Secret to Tuning</a>
+    on Music Theory De-mystified.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script>
+    const reference = 329.63;
+    const flat = 325;
+    const sharp = 334.26;
+    const beatPeriod = 1 / (reference - flat);
+    const byId = id => document.getElementById(id);
+    const guidePitch = byId('guide-pitch');
+    const practicePitch = byId('practice-pitch');
+    const toneX = byId('tone-x');
+    const toneY = byId('tone-y');
+    const hz = value => Number(value).toFixed(2) + ' Hz';
+    const practiceFrequency = () => practiceStart + practicePitch.valueAsNumber;
+    let practiceStart = reference;
+    let selectedMoment = beatPeriod;
+
+    // One playback group at a time. A brief gain ramp softens starts and stops.
+    const audioButtons = document.querySelectorAll('[data-audio]');
+    const frequencies = {
+      reference: () => [reference],
+      flat: () => [flat],
+      compare: () => [reference, flat],
+      waves: () => [reference, flat],
+      guide: () => [reference, guidePitch.valueAsNumber],
+      practice: () => [reference, practiceFrequency()],
+      'tone-x': () => [toneX.valueAsNumber],
+      'tone-y': () => [toneY.valueAsNumber],
+      experiment: () => [toneX.valueAsNumber, toneY.valueAsNumber]
+    };
+    const toneLevel = 0.11;
+    let audio;
+    let playing;
+
+    function stopAudio() {
+      if (!playing) return;
+      const { gain, oscillators, start } = playing;
+      const now = audio.currentTime;
+      const level = toneLevel * Math.max(0, Math.min(1, (now - start) / 0.04));
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(level, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.035);
+      for (const oscillator of oscillators) oscillator.stop(now + 0.04);
+      playing.button.setAttribute('aria-pressed', 'false');
+      playing = undefined;
+      updateLiveChart();
+    }
+
+    function updatePlayingPitch() {
+      if (!playing) return;
+      const pitches = frequencies[playing.mode]();
+      playing.oscillators.forEach((oscillator, i) => {
+        oscillator.frequency.setTargetAtTime(pitches[i], audio.currentTime, 0.012);
+      });
+    }
+
+    function reportAudioError(button) {
+      const error = byId('audio-error');
+      error.textContent = 'Audio is unavailable in this view. Open the HTML file in a browser to play the tones.';
+      error.hidden = false;
+      button.insertAdjacentElement('afterend', error);
+    }
+
+    for (const button of audioButtons) {
+      button.addEventListener('click', async () => {
+        const previousButton = playing?.button;
+        stopAudio();
+        if (previousButton === button) return;
+
+        try {
+          audio ??= new (window.AudioContext || window.webkitAudioContext)();
+          const { audio: mode } = button.dataset;
+          const gain = audio.createGain();
+          const start = audio.currentTime + (previousButton ? 0.04 : 0.01);
+          let analyser;
+          let samples;
+          gain.connect(audio.destination);
+
+          if (mode === 'guide') {
+            analyser = audio.createAnalyser();
+            analyser.fftSize = 32768;
+            samples = new Float32Array(analyser.fftSize);
+            gain.connect(analyser);
+          }
+
+          gain.gain.setValueAtTime(0, start);
+          gain.gain.linearRampToValueAtTime(toneLevel, start + 0.04);
+          const oscillators = frequencies[mode]().map(frequency => {
+            const oscillator = audio.createOscillator();
+            oscillator.type = 'sine';
+            oscillator.frequency.value = frequency;
+            oscillator.connect(gain);
+            oscillator.start(start);
+            return oscillator;
+          });
+          oscillators[0].onended = () => gain.disconnect();
+          const session = { button, mode, gain, oscillators, analyser, samples, start };
+          playing = session;
+          button.setAttribute('aria-pressed', 'true');
+          byId('audio-error').hidden = true;
+          if (mode === 'guide') updateLiveChart();
+          try {
+            await audio.resume();
+          } catch {
+            if (playing === session) {
+              stopAudio();
+              reportAudioError(button);
+            }
+          }
+        } catch {
+          reportAudioError(button);
+        }
+      });
+    }
+
+    window.addEventListener('pagehide', stopAudio);
+
+    function setGuidePitch(value) {
+      guidePitch.value = value;
+      const pitch = guidePitch.valueAsNumber;
+      byId('beat-rate').textContent = Math.abs(reference - pitch).toFixed(2) + ' beats per second';
+      guidePitch.setAttribute('aria-valuetext', hz(pitch));
+      updatePlayingPitch();
+      drawPitchChart?.();
+      updateLiveChart();
+    }
+
+    function resetPractice() {
+      // Keep the reference fixed and vary the starting position on either side of it.
+      let nextPitch;
+      do {
+        const offset = (150 + Math.floor(Math.random() * 601)) / 100;
+        const direction = Math.random() < 0.5 ? -1 : 1;
+        nextPitch = reference + direction * offset;
+      } while (nextPitch === practiceStart);
+      practiceStart = nextPitch;
+      practicePitch.value = 0;
+      practicePitch.setAttribute('aria-valuetext', 'Starting position');
+      byId('practice-result').textContent = '';
+      updatePlayingPitch();
+    }
+
+    guidePitch.addEventListener('input', () => setGuidePitch(guidePitch.value));
+    byId('start-below').addEventListener('click', () => setGuidePitch(flat));
+    byId('start-above').addEventListener('click', () => setGuidePitch(sharp));
+    practicePitch.addEventListener('input', () => {
+      byId('practice-result').textContent = '';
+      const adjustment = practicePitch.valueAsNumber;
+      const percent = Math.round(100 * Math.abs(adjustment) / 15);
+      practicePitch.setAttribute('aria-valuetext', adjustment === 0 ? 'Starting position' :
+        percent + '% of the way toward ' + (adjustment < 0 ? 'lower pitch' : 'higher pitch'));
+      updatePlayingPitch();
+    });
+    byId('another-note').addEventListener('click', resetPractice);
+    byId('check-tuning').addEventListener('click', () => {
+      const difference = practiceFrequency() - reference;
+      byId('practice-result').textContent = Math.abs(difference) < 0.005 ? 'In tune with the reference E.' :
+        hz(Math.abs(difference)) + (difference < 0 ? ' flat.' : ' sharp.');
+    });
+    for (const slider of [toneX, toneY]) {
+      slider.addEventListener('input', () => {
+        byId(slider.id + '-value').textContent = hz(slider.value);
+        slider.setAttribute('aria-valuetext', hz(slider.value));
+        updatePlayingPitch();
+      });
+      slider.setAttribute('aria-valuetext', hz(slider.value));
+    }
+
+    let drawPitchChart;
+    byId('loudest').addEventListener('click', () => selectMoment(true));
+    byId('quietest').addEventListener('click', () => selectMoment(false));
+
+    function selectMoment(isLoud) {
+      selectedMoment = beatPeriod * (isLoud ? 1 : 1.5);
+      byId('loudest').setAttribute('aria-pressed', isLoud);
+      byId('quietest').setAttribute('aria-pressed', !isLoud);
+      byId('detail-chart').setAttribute('aria-label', isLoud ?
+        'At a loud moment, the individual waves line up and their sum is large.' :
+        'At a quiet moment, the individual waves oppose one another and their sum is near zero.');
+      drawBeatChart?.();
+      drawDetailChart?.();
+    }
+
+    const d3 = window.d3;
+    const purple = '#6844a3';
+    const blue = '#315cb4';
+    const red = '#bd4449';
+    const wave = (frequency, time) => Math.sin(2 * Math.PI * frequency * time);
+    const envelope = (frequency, time) => 2 * Math.abs(Math.cos(Math.PI * (reference - frequency) * time));
+    let drawBeatChart;
+    let drawDetailChart;
+
+    function chartFrame(id, height, domain, left = 12, right = 20) {
+      const svg = d3.select('#' + id);
+      const width = Math.round(svg.node().getBoundingClientRect().width) || 500;
+      svg.attr('viewBox', [0, 0, width, height]);
+      svg.selectAll('*').remove();
+      const x = d3.scaleLinear(domain, [left, width - right]);
+      return { svg, x, width };
+    }
+
+    function lineMark(svg, x1, y1, x2, y2, className) {
+      return svg.append('line').attr('x1', x1).attr('y1', y1)
+        .attr('x2', x2).attr('y2', y2).attr('class', className);
+    }
+
+    function timeAxis(svg, x, baseline, ticks) {
+      svg.append('g').attr('class', 'axis').attr('transform', 'translate(0,' + baseline + ')')
+        .call(d3.axisBottom(x).tickValues(ticks).tickSizeOuter(0).tickFormat(t => Math.round(t * 1000)));
+      svg.append('text').attr('x', x.range()[1]).attr('y', baseline + 32)
+        .attr('text-anchor', 'end').text('Time (ms)');
+    }
+
+    function trace(svg, times, x, y, values, color, dashed = false) {
+      return svg.append('path').attr('class', 'trace').attr('stroke', color)
+        .attr('stroke-dasharray', dashed ? '5 3' : null)
+        .attr('d', d3.line().x(x).y(t => y(values(t)))(times));
+    }
+
+    function renderBeatChart() {
+      const duration = 0.65;
+      const { svg, x, width } = chartFrame('beat-chart', 180, [0, duration]);
+      const y = d3.scaleLinear([-2, 2], [137, 42]);
+      const times = d3.range(2201).map(i => duration * i / 2200);
+      const amplitude = t => envelope(flat, t);
+      lineMark(svg, x(0), y(0), x(duration), y(0), 'grid-line');
+      svg.append('path').attr('fill', '#e8daf7')
+        .attr('d', d3.area().x(x).y0(t => y(-amplitude(t))).y1(t => y(amplitude(t)))(times));
+      trace(svg, times, x, y, t => wave(reference, t) + wave(flat, t), purple).attr('opacity', 0.48);
+      trace(svg, times, x, y, amplitude, blue);
+      trace(svg, times, x, y, t => -amplitude(t), red);
+      lineMark(svg, x(selectedMoment), 33, x(selectedMoment), 142, 'marker');
+
+      const firstPeak = x(beatPeriod);
+      const nextPeak = x(2 * beatPeriod);
+      for (const peak of [firstPeak, nextPeak]) {
+        lineMark(svg, peak, 23, peak, 30).attr('stroke', purple);
+      }
+      lineMark(svg, firstPeak, 26.5, nextPeak, 26.5).attr('stroke', purple);
+      svg.append('text').attr('class', 'annotation').attr('x', (firstPeak + nextPeak) / 2)
+        .attr('y', 17).attr('text-anchor', 'middle').text('One pulse/beat');
+      timeAxis(svg, x, 145, width > 390 ? [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6] : [0, 0.2, 0.4, 0.6]);
+    }
+
+    function renderDetailChart() {
+      const startMs = Math.floor(selectedMoment * 1000) - 5;
+      const endMs = startMs + 11;
+      const { svg, x } = chartFrame('detail-chart', 151, [startMs / 1000, endMs / 1000]);
+      const times = d3.range(351).map(i => (startMs + (endMs - startMs) * i / 350) / 1000);
+      const notesY = d3.scaleLinear([-1, 1], [58, 19]);
+      const sumY = d3.scaleLinear([-2, 2], [111, 66]);
+      for (const y of [notesY, sumY]) {
+        lineMark(svg, x(startMs / 1000), y(0), x(endMs / 1000), y(0), 'grid-line');
+      }
+      trace(svg, times, x, notesY, t => wave(reference, t), blue);
+      trace(svg, times, x, notesY, t => wave(flat, t), red, true);
+      trace(svg, times, x, sumY, t => wave(reference, t) + wave(flat, t), purple);
+      lineMark(svg, x(selectedMoment), 10, x(selectedMoment), 116, 'marker');
+      timeAxis(svg, x, 118, [startMs + 1, startMs + 4, startMs + 7, startMs + 10].map(ms => ms / 1000));
+    }
+
+    function renderPitchChart() {
+      const pitch = guidePitch.valueAsNumber;
+      const { svg, x, width } = chartFrame('pitch-chart', 119, [310, 350], 14, 23);
+      svg.attr('aria-label', 'Reference E at ' + hz(reference) + ' and adjustable note at ' + hz(pitch));
+
+      const pitches = [
+        { label: 'Reference E', frequency: reference, y: 30, color: blue },
+        { label: 'Adjustable note', frequency: pitch, y: 86, color: red }
+      ];
+      const ticks = width > 420 ? [310, 320, 330, 340, 350] : [310, 330, 350];
+      lineMark(svg, x(reference), 30, x(pitch), 86, 'marker');
+      for (const row of pitches) {
+        svg.append('text').attr('x', x.range()[0]).attr('y', row.y - 13)
+          .style('fill', row.color).style('font-weight', 650).text(row.label + ' · ' + hz(row.frequency));
+        svg.append('g').attr('class', 'axis').attr('transform', 'translate(0,' + row.y + ')')
+          .call(d3.axisBottom(x).tickValues(ticks).tickSizeOuter(0).tickFormat(value => value === 350 ? '350 Hz' : value));
+      }
+      for (const row of pitches) {
+        svg.append('circle').attr('cx', x(row.frequency)).attr('cy', row.y).attr('r', 5.5)
+          .attr('fill', row.color).attr('stroke', '#fffefa').attr('stroke-width', 1.5);
+      }
+    }
+
+    let liveChart;
+    let liveFrame;
+    function prepareLiveChart() {
+      // Use the same window as the analyser whenever it has fewer than 600 ms of samples.
+      const duration = audio ? Math.min(0.6, 32768 / audio.sampleRate) : 0.6;
+      const { svg, x, width } = chartFrame('live-chart', 126, [0, duration]);
+      const y = d3.scaleLinear([-2, 2], [78, 10]);
+      const times = d3.range(2401).map(i => duration * i / 2400);
+      lineMark(svg, x(0), y(0), x(duration), y(0), 'grid-line');
+      const path = svg.append('path').attr('class', 'trace').attr('stroke', purple).attr('opacity', 0.8);
+      const ticks = width > 390 ? [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6] : [0, 0.2, 0.4, 0.6];
+      timeAxis(svg, x, 93, ticks.filter(t => t <= duration));
+      liveChart = { duration, times, path, x, y, pitch: NaN };
+    }
+
+    function updateLiveChart() {
+      if (!liveChart) return;
+      cancelAnimationFrame(liveFrame);
+      const session = playing?.mode === 'guide' ? playing : undefined;
+      const pitch = guidePitch.valueAsNumber;
+      const duration = audio ? Math.min(0.6, 32768 / audio.sampleRate) : 0.6;
+      if (liveChart.duration !== duration) prepareLiveChart();
+      const { times, path, x, y } = liveChart;
+
+      if (session && audio.state === 'running') {
+        // Take the most recent samples from the same signal that goes to the speakers.
+        const { analyser, samples } = session;
+        analyser.getFloatTimeDomainData(samples);
+        const last = samples.length - 1;
+        const first = Math.max(0, last - Math.round(duration * audio.sampleRate));
+        const values = t => samples[Math.round(first + (last - first) * t / duration)] / toneLevel;
+        path.attr('d', d3.line().x(x).y(t => y(values(t)))(times));
+        liveChart.pitch = NaN;
+      } else if (liveChart.pitch !== pitch) {
+        path.attr('d', d3.line().x(x).y(t => y(wave(reference, t) + wave(pitch, t)))(times));
+        liveChart.pitch = pitch;
+      }
+      if (session) liveFrame = requestAnimationFrame(updateLiveChart);
+    }
+
+    if (d3) {
+      drawBeatChart = renderBeatChart;
+      drawDetailChart = renderDetailChart;
+      drawPitchChart = renderPitchChart;
+      const redraw = () => {
+        drawBeatChart();
+        drawDetailChart();
+        drawPitchChart();
+        prepareLiveChart();
+        updateLiveChart();
+      };
+      redraw();
+      window.addEventListener('resize', redraw);
+    } else {
+      byId('d3-error').hidden = false;
+    }
+    setGuidePitch(flat);
+    resetPractice();
+  </script>
+</body>
+</html>
